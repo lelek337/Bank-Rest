@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - include:
+      file: db/migration/changelog/001-create-users.sql
+  - include:
+      file: db/migration/changelog/002-create-cards.sql
+  - include:
+      file: db/migration/changelog/003-insert-admin-user.sql

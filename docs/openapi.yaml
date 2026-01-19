@@ -1,1 +1,283 @@
 # Здесь будет OpenAPI описание всех доступных эндпоинтов и моделей данных.
+openapi: 3.0.3
+info:
+  title: Bank Cards REST API
+  version: 1.0.0
+  description: API для управления банковскими картами, пользователями и переводами
+
+servers:
+  - url: http://localhost:8081
+    description: Local dev
+
+tags:
+  - name: Auth
+    description: Аутентификация и выдача JWT
+  - name: Cards
+    description: Операции с картами пользователя
+  - name: Admin Cards
+    description: Администрирование карт
+  - name: Users
+    description: Управление пользователями (ADMIN)
+
+security:
+  - bearer-jwt: []
+
+components:
+  securitySchemes:
+    bearer-jwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    AuthRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          example: admin
+        password:
+          type: string
+          format: password
+          example: admin123
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+
+    CardStatus:
+      type: string
+      enum: [ACTIVE, BLOCKED, EXPIRED]
+
+    CardResponseDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        maskedNumber:
+          type: string
+          example: "**** **** **** 1234"
+        ownerUsername:
+          type: string
+          example: "user1"
+        expirationDate:
+          type: string
+          format: date
+          example: "2027-12-31"
+        status:
+          $ref: '#/components/schemas/CardStatus'
+        balance:
+          type: number
+          format: double
+          example: 1000.50
+
+    CreateCardRequest:
+      type: object
+      required: [cardNumber, expirationDate, ownerId]
+      properties:
+        cardNumber:
+          type: string
+          example: "4111111111111111"
+        expirationDate:
+          type: string
+          format: date
+          example: "2027-12-31"
+        ownerId:
+          type: integer
+          format: int64
+
+    TransferRequestDto:
+      type: object
+      required: [fromCardId, toCardId, amount]
+      properties:
+        fromCardId:
+          type: integer
+          format: int64
+        toCardId:
+          type: integer
+          format: int64
+        amount:
+          type: number
+          format: double
+          minimum: 0.01
+          example: 100.00
+
+    PageCardResponseDto:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardResponseDto'
+        page:
+          type: integer
+          example: 0
+        size:
+          type: integer
+          example: 20
+        totalElements:
+          type: integer
+          example: 2
+        totalPages:
+          type: integer
+          example: 1
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          example: "VALIDATION_ERROR"
+        message:
+          type: string
+          example: "Ошибка валидации"
+        details:
+          type: object
+          additionalProperties:
+            type: string
+
+paths:
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Логин и получение JWT токена
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthRequest'
+      responses:
+        '200':
+          description: Успешная аутентификация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Неверные логин или пароль
+
+  /api/cards:
+    get:
+      tags: [Cards]
+      summary: Получить свои карты с пагинацией и фильтрацией
+      security:
+        - bearer-jwt: [ ]
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: '#/components/schemas/CardStatus'
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 0
+        - in: query
+          name: size
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Список карт пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageCardResponseDto'
+        '401':
+          description: Неавторизовано
+
+  /api/cards/transfer:
+    post:
+      tags: [Cards]
+      summary: Перевод между своими картами
+      security:
+        - bearer-jwt: [ ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferRequestDto'
+      responses:
+        '200':
+          description: Перевод выполнен
+        '400':
+          description: Ошибка валидации / бизнес-правила
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Неавторизовано
+        '403':
+          description: Доступ запрещён
+        '404':
+          description: Карта не найдена
+
+  /api/admin/cards:
+    post:
+      tags: [Admin Cards]
+      summary: Создать карту пользователю
+      security:
+        - bearer-jwt: [ ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCardRequest'
+      responses:
+        '201':
+          description: Карта создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardResponseDto'
+        '400':
+          description: Ошибка валидации
+        '401':
+          description: Неавторизовано
+        '403':
+          description: Только ADMIN
+
+    get:
+      tags: [Admin Cards]
+      summary: Получить все карты (ADMIN)
+      security:
+        - bearer-jwt: [ ]
+      parameters:
+        - in: query
+          name: ownerUsername
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            $ref: '#/components/schemas/CardStatus'
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 0
+        - in: query
+          name: size
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Список карт
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageCardResponseDto'
+        '401':
+          description: Неавторизовано
+        '403':
+          description: Только ADMIN
